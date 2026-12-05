@@ -11,17 +11,17 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
-        name: 'رعاية ماما - متابعة الأنسولين والعلاج',
-        short_name: 'رعاية ماما',
-        description: 'متابعة لحظية لجرعات أنسولين نوفورابيد والأدوية اليومية لوالدتي مع مزامنة عائلية فورية',
+        name: 'عافية — متابعة الأنسولين والعلاج',
+        short_name: 'عافية',
+        description: 'متابعة عائلية لحظية لجرعات أنسولين نوفورابيد والأدوية اليومية',
         dir: 'rtl',
         lang: 'ar',
         start_url: '/',
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        theme_color: '#0D7C73',
-        background_color: '#F6F8FA',
+        theme_color: '#0B6E63',
+        background_color: '#F4F5F7',
         icons: [
           {
             src: 'pwa-192x192.png',

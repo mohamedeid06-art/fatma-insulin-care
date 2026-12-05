@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Pill, X } from 'lucide-react';
+import { MemberAvatar } from './MemberAvatar';
 import { formatTimeArabic } from '../lib/timeUtils';
 import type { FamilyMember, Medication } from '../types';
 
@@ -80,35 +81,37 @@ export function MedicationDoseModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:items-center">
-      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-[#131E29]">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 backdrop-blur-sm sm:items-center sm:p-4">
+      <div className="animate-sheet-up w-full max-w-md rounded-t-[32px] bg-white p-5 shadow-2xl ring-1 ring-slate-200/70 dark:bg-[#0F1623] dark:ring-white/10 sm:rounded-[32px] sm:p-6">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-200 dark:bg-slate-700 sm:hidden" />
+
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#0D7C73]/15 text-[#0D7C73] dark:text-[#2DD4BF]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#0B6E63]/12 text-[#0B6E63] dark:text-[#2DD4BF]">
               <Pill className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+              <h2 className="text-lg font-extrabold text-[#0A1628] dark:text-white">
                 {medication.name}
               </h2>
-              <p className="text-xs text-slate-500">
-                الجرعة: {medication.doseAmount} {medication.doseUnit} • ميعاد {formatTimeArabic(timeStr)}
+              <p className="text-xs text-slate-400">
+                الجرعة: {medication.doseAmount} {medication.doseUnit} • {formatTimeArabic(timeStr)}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="rounded-full bg-slate-100 p-2 text-slate-400 hover:bg-slate-200 dark:bg-white/[0.06]"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="mt-4 space-y-4">
           <div>
-            <label className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">
-              مين اللي اداها الدواء؟
+            <label className="mb-1.5 block text-xs font-bold text-slate-500">
+              بواسطة مين؟
             </label>
             <div className="flex flex-wrap gap-1.5">
               {members.map((m) => (
@@ -116,20 +119,21 @@ export function MedicationDoseModal({
                   key={m.id}
                   type="button"
                   onClick={() => setGivenById(m.id)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-bold ${
+                  className={`flex items-center gap-1.5 rounded-full py-1 pl-3 pr-1 text-xs font-bold ${
                     m.id === givenById
-                      ? 'bg-[#0D7C73] text-white'
-                      : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                      ? 'bg-[#0B6E63] text-white'
+                      : 'bg-slate-100 text-slate-700 dark:bg-white/[0.06] dark:text-slate-300'
                   }`}
                 >
-                  {m.name}
+                  <MemberAvatar id={m.id} name={m.name} size="xs" />
+                  <span>{m.name}</span>
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-slate-900/50">
-            <label className="mb-2 flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+          <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/[0.07]">
+            <label className="mb-2.5 flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
               <input
                 type="checkbox"
                 checked={openNewStrip}
@@ -139,15 +143,15 @@ export function MedicationDoseModal({
                   const b = next ? medication.pillsPerStrip : medication.remainingInStrip;
                   setRemainingInput(String(Math.max(0, b - medication.doseAmount)));
                 }}
-                className="h-4 w-4 accent-[#0D7C73]"
+                className="h-4 w-4 accent-[#0B6E63]"
               />
-              <span>فتح شريط جديد قبل أخذ الجرعة (الاحتياطي: {medication.reserveStrips} شريط)</span>
+              <span>فتح شريط جديد (الاحتياطي: {medication.reserveStrips} شريط)</span>
             </label>
 
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs">
-                <span className="block text-slate-500">المتبقي في الشريط بعد الجرعة:</span>
-                <strong className="text-sm font-bold text-[#0D7C73] dark:text-[#2DD4BF]">
+                <span className="block text-slate-400">المتبقي في الشريط بعد الجرعة:</span>
+                <strong className="text-sm font-extrabold text-[#0B6E63] dark:text-[#2DD4BF]">
                   {customRemaining ? remainingInput || 0 : autoAfter} {medication.doseUnit} (من{' '}
                   {medication.pillsPerStrip})
                 </strong>
@@ -155,7 +159,7 @@ export function MedicationDoseModal({
               <button
                 type="button"
                 onClick={() => setCustomRemaining((v) => !v)}
-                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="rounded-xl bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:ring-white/10"
               >
                 {customRemaining ? 'تلقائي' : 'تعديل العدد'}
               </button>
@@ -168,13 +172,13 @@ export function MedicationDoseModal({
                 max={medication.pillsPerStrip}
                 value={remainingInput}
                 onChange={(e) => setRemainingInput(e.target.value)}
-                className="tabular-nums mt-2.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="tabular-nums mt-2.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold dark:border-white/10 dark:bg-slate-900"
               />
             )}
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-bold text-slate-500">
               ملاحظة (اختياري)
             </label>
             <input
@@ -182,17 +186,17 @@ export function MedicationDoseModal({
               placeholder="مثال: بعد الأكل"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#0D7C73] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
             />
           </div>
         </div>
 
-        <div className="mt-5 flex gap-2">
+        <div className="mt-5 flex gap-2.5">
           <button
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#0D7C73] py-3 text-sm font-bold text-white hover:bg-[#095E57] disabled:opacity-45"
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#0B6E63] py-3.5 text-sm font-extrabold text-white hover:bg-[#08554C] disabled:opacity-45"
           >
             <Check className="h-4 w-4" />
             <span>{saving ? 'جاري التسجيل...' : 'تأكيد تسجيل الجرعة'}</span>
@@ -200,7 +204,7 @@ export function MedicationDoseModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+            className="rounded-2xl bg-slate-100 px-4 py-3.5 text-sm font-bold text-slate-600 dark:bg-white/[0.06] dark:text-slate-300"
           >
             إلغاء
           </button>

@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
 import { BottomNav } from './components/BottomNav';
+import { FamilyActivityFeed } from './components/FamilyActivityFeed';
+import { GlucoseChart } from './components/GlucoseChart';
 import { Header } from './components/Header';
 import { HistoryTab } from './components/HistoryTab';
 import { InsulinDoseModal } from './components/InsulinDoseModal';
 import { InsulinHeroCard } from './components/InsulinHeroCard';
+import { InsulinPenVisual } from './components/InsulinPenVisual';
 import { MedicationDoseModal } from './components/MedicationDoseModal';
 import { MedicationFormModal } from './components/MedicationFormModal';
 import { MedicationsTab } from './components/MedicationsTab';
 import { MemberPickerModal } from './components/MemberPickerModal';
 import { QuickGlucoseModal } from './components/QuickGlucoseModal';
 import { SettingsTab } from './components/SettingsTab';
+import { SidebarNav } from './components/SidebarNav';
 import { TodayMedicationsList } from './components/TodayMedicationsList';
 import { useActiveMember } from './hooks/useActiveMember';
 import { useTheme } from './hooks/useTheme';
@@ -42,14 +46,17 @@ export function App() {
   const [logs, setLogs] = useState<DoseLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
+  const [isOffline, setIsOffline] = useState(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
   const [isSyncing, setIsSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => new Date());
 
-  // Modals
   const [memberModalOpen, setMemberModalOpen] = useState(false);
-  const [insulinModalSlot, setInsulinModalSlot] = useState<InsulinSlot | null | undefined>(undefined);
+  const [insulinModalSlot, setInsulinModalSlot] = useState<InsulinSlot | null | undefined>(
+    undefined
+  );
   const [glucoseModalOpen, setGlucoseModalOpen] = useState(false);
   const [medDoseTarget, setMedDoseTarget] = useState<{
     med: Medication;
@@ -147,15 +154,8 @@ export function App() {
   }, []);
 
   const todayKey = getLocalDateKey(nowTick);
-  const todayLogs = useMemo(
-    () => logs.filter((l) => l.dateKey === todayKey),
-    [logs, todayKey]
-  );
-
-  const recentInsulinLogs = useMemo(
-    () => logs.filter((l) => l.type === 'insulin'),
-    [logs]
-  );
+  const todayLogs = useMemo(() => logs.filter((l) => l.dateKey === todayKey), [logs, todayKey]);
+  const recentInsulinLogs = useMemo(() => logs.filter((l) => l.type === 'insulin'), [logs]);
 
   const evaluatedSlots = useMemo(() => {
     if (!config) return [];
@@ -175,17 +175,30 @@ export function App() {
 
   if (loading) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 p-6 text-center">
-        <RefreshCw className="h-9 w-9 animate-spin text-[#0D7C73]" />
-        <p className="text-base font-bold text-slate-700 dark:text-slate-200">
-          جاري تحميل بيانات العلاج والمزامنة...
+      <div className="afia-ambient flex min-h-dvh flex-col items-center justify-center gap-3 p-6 text-center">
+        <RefreshCw className="h-9 w-9 animate-spin text-[#0B6E63] dark:text-[#2DD4BF]" />
+        <p className="text-base font-extrabold text-[#0A1628] dark:text-white">
+          جاري فتح عافية ومزامنة العيلة...
         </p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-dvh pb-24">
+    <div className="afia-ambient min-h-dvh pb-24 lg:pb-10 lg:pr-64">
+      <SidebarNav
+        patientName={displayConfig.patientName}
+        activeTab={activeTab}
+        activeMember={activeMember}
+        theme={theme}
+        isOffline={isOffline}
+        isSyncing={isSyncing}
+        lowStockBadgeCount={lowStockBadgeCount}
+        onChangeTab={setActiveTab}
+        onToggleTheme={toggleTheme}
+        onOpenMemberPicker={() => setMemberModalOpen(true)}
+      />
+
       <Header
         patientName={displayConfig.patientName}
         activeMember={activeMember}
@@ -197,39 +210,67 @@ export function App() {
       />
 
       {toast && (
-        <div className="no-print fixed inset-x-4 top-18 z-40 mx-auto flex max-w-md items-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-bold text-white shadow-lg dark:bg-emerald-600">
+        <div className="no-print fixed inset-x-4 top-16 z-40 mx-auto flex max-w-md items-center gap-2 rounded-full bg-[#0A1628] px-4 py-3 text-xs font-bold text-white shadow-xl dark:bg-emerald-600 lg:top-5">
           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400 dark:text-white" />
           <span>{toast}</span>
         </div>
       )}
 
-      <main className="mx-auto max-w-2xl space-y-4 px-3.5 py-4 sm:px-4">
+      <main className="mx-auto max-w-5xl px-4 py-5 sm:px-6 lg:py-8">
         {errorMsg && (
-          <div className="flex items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-xs font-bold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          <div className="mb-4 flex items-center gap-2 rounded-2xl bg-amber-500/12 p-3.5 text-xs font-bold text-amber-800 ring-1 ring-amber-500/25 dark:text-amber-200">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {activeTab === 'today' && (
-          <>
-            <InsulinHeroCard
-              config={displayConfig}
-              evaluatedSlots={evaluatedSlots}
-              lastInsulinLog={recentInsulinLogs[0]}
-              onLogSlot={(slot) => setInsulinModalSlot(slot)}
-              onLogExtraDose={() => setInsulinModalSlot(null)}
-              onQuickGlucose={() => setGlucoseModalOpen(true)}
-            />
-            <TodayMedicationsList
-              medications={medications}
-              todayLogs={todayLogs}
-              onTakeDose={(med, slotKey, timeStr) =>
-                setMedDoseTarget({ med, slotKey, timeStr })
-              }
-              onAddMedication={() => setMedFormTarget(null)}
-            />
-          </>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            {/* Primary Column: Hero + Daily Pills */}
+            <div className="space-y-5 lg:col-span-7">
+              <InsulinHeroCard
+                config={displayConfig}
+                evaluatedSlots={evaluatedSlots}
+                lastInsulinLog={recentInsulinLogs[0]}
+                onLogSlot={(slot) => setInsulinModalSlot(slot)}
+                onLogExtraDose={() => setInsulinModalSlot(null)}
+                onQuickGlucose={() => setGlucoseModalOpen(true)}
+              />
+              <TodayMedicationsList
+                medications={medications}
+                todayLogs={todayLogs}
+                onTakeDose={(med, slotKey, timeStr) =>
+                  setMedDoseTarget({ med, slotKey, timeStr })
+                }
+                onAddMedication={() => setMedFormTarget(null)}
+              />
+            </div>
+
+            {/* Secondary Bento Column: Visual FlexPen + Glucose + Family Feed */}
+            <div className="space-y-5 lg:col-span-5">
+              <InsulinPenVisual
+                config={displayConfig}
+                activeMember={activeMember}
+                compact
+                onCalibrate={async (newUnits, reservePens) => {
+                  await calibratePenRemaining(newUnits, reservePens);
+                  showToast('تم تحديث رصيد قلم النوفورابيد ومزامنته');
+                }}
+                onOpenNewPen={async (member) => {
+                  await openNewInsulinPen(member);
+                  showToast('تم فتح قلم نوفورابيد جديد (300 وحدة)');
+                }}
+              />
+              <GlucoseChart
+                logs={logs}
+                onQuickGlucose={() => setGlucoseModalOpen(true)}
+              />
+              <FamilyActivityFeed
+                logs={logs}
+                onViewAll={() => setActiveTab('history')}
+              />
+            </div>
+          </div>
         )}
 
         {activeTab === 'meds' && (
@@ -303,7 +344,7 @@ export function App() {
         onClose={() => setInsulinModalSlot(undefined)}
         onSubmit={async (payload) => {
           await logInsulinDose(payload);
-          showToast(`تم تسجيل ${payload.units} وحدة نوفورابيد ومزامنتها مع العيلة`);
+          showToast(`تم تسجيل ${payload.units} وحدة نوفورابيد ومزامنتها`);
         }}
       />
 

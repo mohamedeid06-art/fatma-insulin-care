@@ -1,5 +1,6 @@
 import { AlertTriangle, Edit3, Pill, Plus, Trash2 } from 'lucide-react';
-import { PenStatusCard } from './PenStatusCard';
+import { InsulinPenVisual } from './InsulinPenVisual';
+import { PillStripVisual } from './PillStripVisual';
 import { formatTimeArabic } from '../lib/timeUtils';
 import type { FamilyConfig, FamilyMember, Medication } from '../types';
 
@@ -25,25 +26,27 @@ export function MedicationsTab({
   onDeleteMedication,
 }: MedicationsTabProps) {
   return (
-    <div className="space-y-4">
-      <PenStatusCard
-        config={config}
-        activeMember={activeMember}
-        onCalibrate={onCalibratePen}
-        onOpenNewPen={onOpenNewPen}
-      />
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      <div className="lg:col-span-5">
+        <InsulinPenVisual
+          config={config}
+          activeMember={activeMember}
+          onCalibrate={onCalibratePen}
+          onOpenNewPen={onOpenNewPen}
+        />
+      </div>
 
-      <section className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#131E29]">
-        <div className="mb-4 flex items-center justify-between gap-2">
+      <section className="afia-card rounded-[28px] p-5 sm:p-6 lg:col-span-7">
+        <div className="mb-5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#0D7C73]/12 text-[#0D7C73] dark:text-[#2DD4BF]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#0B6E63]/10 text-[#0B6E63] dark:bg-[#2DD4BF]/12 dark:text-[#2DD4BF]">
               <Pill className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              <h3 className="text-base font-extrabold text-[#0A1628] dark:text-white">
                 مخزون الأدوية والشرائط
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-400">
                 متابعة عدد الحبوب المتبقية في كل شريط والاحتياطي
               </p>
             </div>
@@ -51,7 +54,7 @@ export function MedicationsTab({
           <button
             type="button"
             onClick={onAddMedication}
-            className="inline-flex items-center gap-1 rounded-xl bg-[#0D7C73] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#095E57]"
+            className="inline-flex items-center gap-1 rounded-full bg-[#0B6E63] px-4 py-2 text-xs font-extrabold text-white transition hover:bg-[#08554C]"
           >
             <Plus className="h-4 w-4" />
             <span>دواء جديد</span>
@@ -59,87 +62,80 @@ export function MedicationsTab({
         </div>
 
         {medications.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-            لا توجد أدوية إضافية مضافة حتى الآن.
+          <div className="rounded-2xl bg-slate-50/80 p-8 text-center dark:bg-white/[0.03]">
+            <p className="text-sm font-bold text-slate-500 dark:text-slate-300">
+              لا توجد أدوية إضافية مضافة حتى الآن
+            </p>
+            <p className="mt-1 text-xs text-slate-400">
+              أضف أي أدوية فموية أو شرائط لتتبعها مع العيلة
+            </p>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {medications.map((med) => {
-              const pct = Math.min(
-                100,
-                Math.round((med.remainingInStrip / Math.max(1, med.pillsPerStrip)) * 100)
-              );
               const low = med.remainingInStrip <= med.lowStockThreshold;
               return (
                 <div
                   key={med.id}
-                  className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50"
+                  className="flex flex-col justify-between rounded-2xl bg-slate-50/80 p-4 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/[0.06]"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h4 className="text-sm font-extrabold text-[#0A1628] dark:text-white">
                           {med.name}
                         </h4>
-                        <span className="rounded-lg bg-white px-2 py-0.5 text-xs font-bold text-slate-700 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700">
-                          {med.doseAmount} {med.doseUnit}
+                        <span className="mt-0.5 inline-block text-xs font-semibold text-slate-400">
+                          {med.doseAmount} {med.doseUnit} •{' '}
+                          {med.scheduleTimes.map((t) => formatTimeArabic(t)).join(' • ')}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        المواعيد:{' '}
-                        {med.scheduleTimes.map((t) => formatTimeArabic(t)).join(' • ')}
-                      </p>
-                      {med.notes && (
-                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                          {med.notes}
-                        </p>
-                      )}
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onEditMedication(med)}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 dark:hover:bg-slate-800"
+                          title="تعديل"
+                        >
+                          <Edit3 className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteMedication(med)}
+                          className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                          title="حذف"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onEditMedication(med)}
-                        className="rounded-xl p-2 text-slate-500 hover:bg-white hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                        title="تعديل"
-                      >
-                        <Edit3 className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteMedication(med)}
-                        className="rounded-xl p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                        title="حذف"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                    {med.notes && (
+                      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                        {med.notes}
+                      </p>
+                    )}
                   </div>
 
-                  <div className="mt-3">
-                    <div className="flex items-center justify-between text-xs font-bold">
+                  <div className="mt-3.5 space-y-2 border-t border-slate-200/60 pt-3 dark:border-white/[0.06]">
+                    <PillStripVisual
+                      total={med.pillsPerStrip}
+                      remaining={med.remainingInStrip}
+                      low={low}
+                    />
+                    <div className="flex items-center justify-between text-[11px] font-bold">
                       <span
                         className={
                           low
                             ? 'flex items-center gap-1 text-rose-600 dark:text-rose-400'
-                            : 'text-slate-700 dark:text-slate-300'
+                            : 'text-slate-600 dark:text-slate-300'
                         }
                       >
-                        {low && <AlertTriangle className="h-3.5 w-3.5" />}
-                        المتبقي في الشريط: {med.remainingInStrip} من {med.pillsPerStrip}{' '}
-                        {med.doseUnit}
+                        {low && <AlertTriangle className="h-3 w-3" />}
+                        متبقي: {med.remainingInStrip}/{med.pillsPerStrip} {med.doseUnit}
                       </span>
-                      <span className="text-slate-500">
-                        الاحتياطي: {med.reserveStrips} شريط
-                      </span>
-                    </div>
-                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                      <div
-                        className={`h-full rounded-full ${
-                          low ? 'bg-rose-500' : 'bg-[#0D7C73] dark:bg-[#2DD4BF]'
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
+                      <span className="text-slate-400">احتياطي: {med.reserveStrips}</span>
                     </div>
                   </div>
                 </div>
