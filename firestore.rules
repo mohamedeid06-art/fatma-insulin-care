@@ -1,0 +1,365 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model ("رعاية ماما" — Family Insulin & Med Tracker)
+// ===============================================================
+//
+// Access Model:
+//   - No Firebase Auth login screen ("مفتوح من غير تسجيل دخول").
+//   - Access is gated by possession of a high-entropy shared secret
+//     `familyKey` (24..64 chars) embedded in the family's private app config.
+//   - Root collections and `/families` collection listing (`allow list: if false`)
+//     are strictly denied to prevent enumeration of family keys.
+//
+// 1. Collection: /families/{familyKey}/meta/config (Singleton: docId == "config")
+//    Fields:
+//      - patientName: string (required, 1..80 chars)
+//      - familyMembers: list of maps (required, 1..15 items)
+//          - id: string (required, 1..60 chars)
+//          - name: string (required, 1..80 chars)
+//          - relation: string (required, 1..60 chars)
+//          - isPatient: bool (optional)
+//      - insulin: map (required)
+//          - name: string (required, 1..100 chars)
+//          - penType: string (required, 1..100 chars)
+//          - penCapacityUnits: number (required, 50..1000)
+//          - unitsPerMl: number (required, 10..500)
+//          - remainingUnits: number (required, 0..1000)
+//          - penOpenedAt: string (required, 10..40 chars)
+//          - expiryDays: number (required, 1..90)
+//          - reservePens: number (required, 0..50)
+//          - lowStockThresholdUnits: number (required, 0..300)
+//          - cooldownMinutes: number (required, 0..720)
+//          - slots: list of maps (required, 0..8 items)
+//              - id: string (required, 1..60 chars)
+//              - label: string (required, 1..80 chars)
+//              - time: string (required, 'HH:mm' 24h format)
+//              - units: number (required, 0..200)
+//              - enabled: bool (required)
+//      - updatedAt: string (required, 10..40 chars)
+//
+// 2. Collection: /families/{familyKey}/medications/{medId}
+//    Fields:
+//      - id: string (required, immutable on update, 1..80 chars)
+//      - name: string (required, 1..120 chars)
+//      - form: string (required, in ['tablet', 'capsule', 'syrup', 'drops', 'other'])
+//      - doseAmount: number (required, > 0 && <= 500)
+//      - doseUnit: string (required, 1..40 chars)
+//      - pillsPerStrip: number (required, 1..200)
+//      - remainingInStrip: number (required, 0..200)
+//      - reserveStrips: number (required, 0..100)
+//      - lowStockThreshold: number (required, 0..100)
+//      - scheduleTimes: list of 'HH:mm' strings (required, 0..10 items)
+//      - notes: string (required, 0..300 chars)
+//      - active: bool (required)
+//      - createdAt: string (required, immutable on update, 10..40 chars)
+//      - updatedAt: string (required, 10..40 chars)
+//
+// 3. Collection: /families/{familyKey}/logs/{logId} (Immutable audit logs; no update)
+//    Required Fields:
+//      - id: string (1..80 chars)
+//      - type: string in ['insulin', 'medication', 'glucose', 'pen_change']
+//      - dateKey: string ('YYYY-MM-DD')
+//      - takenAt: string (10..40 chars)
+//      - givenById: string (1..60 chars)
+//      - givenByName: string (1..80 chars)
+//      - amount: number (0..1000)
+//      - unit: string (1..40 chars)
+//      - createdAt: string (10..40 chars)
+//    Optional Fields:
+//      - slotId: string (0..80 chars)
+//      - slotLabel: string (0..80 chars)
+//      - medicationId: string (0..80 chars)
+//      - medicationName: string (0..120 chars)
+//      - remainingAfter: number (0..1000)
+//      - remainingMlAfter: number (0..20)
+//      - injectionSite: string in ['abdomen_right', 'abdomen_left', 'arm_right', 'arm_left', 'thigh_right', 'thigh_left']
+//      - bloodGlucose: number (20..700)
+//      - notes: string (0..400 chars)
+//      - wasDoubleDoseOverride: bool
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // High-entropy capability secret gate (no-login family access)
+    function isValidFamilyKey(familyKey) {
+      return familyKey is string &&
+             familyKey.size() >= 24 &&
+             familyKey.size() <= 64;
+    }
+
+    function isStringInRange(val, minLen, maxLen) {
+      return val is string &&
+             val.size() >= minLen &&
+             val.size() <= maxLen;
+    }
+
+    function isNumberInRange(val, minVal, maxVal) {
+      return val is number &&
+             val >= minVal &&
+             val <= maxVal;
+    }
+
+    function isValidTime24(val) {
+      return val is string &&
+             val.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function isValidDateKey(val) {
+      return val is string &&
+             val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNumberInRange(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             isNumberInRange(data[field], minVal, maxVal);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidFamilyMember(m) {
+      return m is map &&
+             m.keys().hasOnly(['id', 'name', 'relation', 'isPatient']) &&
+             m.keys().hasAll(['id', 'name', 'relation']) &&
+             isStringInRange(m.id, 1, 60) &&
+             isStringInRange(m.name, 1, 80) &&
+             isStringInRange(m.relation, 1, 60) &&
+             (!('isPatient' in m) || m.isPatient is bool);
+    }
+
+    function isValidFamilyMemberList(members) {
+      return members is list &&
+             members.size() >= 1 &&
+             members.size() <= 15 &&
+             (0 >= members.size() || isValidFamilyMember(members[0])) &&
+             (1 >= members.size() || isValidFamilyMember(members[1])) &&
+             (2 >= members.size() || isValidFamilyMember(members[2])) &&
+             (3 >= members.size() || isValidFamilyMember(members[3])) &&
+             (4 >= members.size() || isValidFamilyMember(members[4])) &&
+             (5 >= members.size() || isValidFamilyMember(members[5])) &&
+             (6 >= members.size() || isValidFamilyMember(members[6])) &&
+             (7 >= members.size() || isValidFamilyMember(members[7])) &&
+             (8 >= members.size() || isValidFamilyMember(members[8])) &&
+             (9 >= members.size() || isValidFamilyMember(members[9])) &&
+             (10 >= members.size() || isValidFamilyMember(members[10])) &&
+             (11 >= members.size() || isValidFamilyMember(members[11])) &&
+             (12 >= members.size() || isValidFamilyMember(members[12])) &&
+             (13 >= members.size() || isValidFamilyMember(members[13])) &&
+             (14 >= members.size() || isValidFamilyMember(members[14]));
+    }
+
+    function isValidInsulinSlot(s) {
+      return s is map &&
+             s.keys().hasOnly(['id', 'label', 'time', 'units', 'enabled']) &&
+             s.keys().hasAll(['id', 'label', 'time', 'units', 'enabled']) &&
+             isStringInRange(s.id, 1, 60) &&
+             isStringInRange(s.label, 1, 80) &&
+             isValidTime24(s.time) &&
+             isNumberInRange(s.units, 0, 200) &&
+             s.enabled is bool;
+    }
+
+    function isValidInsulinSlotList(slots) {
+      return slots is list &&
+             slots.size() <= 8 &&
+             (0 >= slots.size() || isValidInsulinSlot(slots[0])) &&
+             (1 >= slots.size() || isValidInsulinSlot(slots[1])) &&
+             (2 >= slots.size() || isValidInsulinSlot(slots[2])) &&
+             (3 >= slots.size() || isValidInsulinSlot(slots[3])) &&
+             (4 >= slots.size() || isValidInsulinSlot(slots[4])) &&
+             (5 >= slots.size() || isValidInsulinSlot(slots[5])) &&
+             (6 >= slots.size() || isValidInsulinSlot(slots[6])) &&
+             (7 >= slots.size() || isValidInsulinSlot(slots[7]));
+    }
+
+    function isValidInsulinConfig(ins) {
+      return ins is map &&
+             ins.keys().hasOnly([
+               'name', 'penType', 'penCapacityUnits', 'unitsPerMl',
+               'remainingUnits', 'penOpenedAt', 'expiryDays', 'reservePens',
+               'lowStockThresholdUnits', 'cooldownMinutes', 'slots'
+             ]) &&
+             ins.keys().hasAll([
+               'name', 'penType', 'penCapacityUnits', 'unitsPerMl',
+               'remainingUnits', 'penOpenedAt', 'expiryDays', 'reservePens',
+               'lowStockThresholdUnits', 'cooldownMinutes', 'slots'
+             ]) &&
+             isStringInRange(ins.name, 1, 100) &&
+             isStringInRange(ins.penType, 1, 100) &&
+             isNumberInRange(ins.penCapacityUnits, 50, 1000) &&
+             isNumberInRange(ins.unitsPerMl, 10, 500) &&
+             isNumberInRange(ins.remainingUnits, 0, 1000) &&
+             isStringInRange(ins.penOpenedAt, 10, 40) &&
+             isNumberInRange(ins.expiryDays, 1, 90) &&
+             isNumberInRange(ins.reservePens, 0, 50) &&
+             isNumberInRange(ins.lowStockThresholdUnits, 0, 300) &&
+             isNumberInRange(ins.cooldownMinutes, 0, 720) &&
+             isValidInsulinSlotList(ins.slots);
+    }
+
+    function isValidFamilyConfig(data) {
+      return data.keys().hasOnly(['patientName', 'familyMembers', 'insulin', 'updatedAt']) &&
+             data.keys().hasAll(['patientName', 'familyMembers', 'insulin', 'updatedAt']) &&
+             isStringInRange(data.patientName, 1, 80) &&
+             isValidFamilyMemberList(data.familyMembers) &&
+             isValidInsulinConfig(data.insulin) &&
+             isStringInRange(data.updatedAt, 10, 40);
+    }
+
+    function isValidScheduleTimes(times) {
+      return times is list &&
+             times.size() <= 10 &&
+             (0 >= times.size() || isValidTime24(times[0])) &&
+             (1 >= times.size() || isValidTime24(times[1])) &&
+             (2 >= times.size() || isValidTime24(times[2])) &&
+             (3 >= times.size() || isValidTime24(times[3])) &&
+             (4 >= times.size() || isValidTime24(times[4])) &&
+             (5 >= times.size() || isValidTime24(times[5])) &&
+             (6 >= times.size() || isValidTime24(times[6])) &&
+             (7 >= times.size() || isValidTime24(times[7])) &&
+             (8 >= times.size() || isValidTime24(times[8])) &&
+             (9 >= times.size() || isValidTime24(times[9]));
+    }
+
+    function isValidMedication(data) {
+      return data.keys().hasOnly([
+               'id', 'name', 'form', 'doseAmount', 'doseUnit',
+               'pillsPerStrip', 'remainingInStrip', 'reserveStrips',
+               'lowStockThreshold', 'scheduleTimes', 'notes', 'active',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasAll([
+               'id', 'name', 'form', 'doseAmount', 'doseUnit',
+               'pillsPerStrip', 'remainingInStrip', 'reserveStrips',
+               'lowStockThreshold', 'scheduleTimes', 'notes', 'active',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isStringInRange(data.id, 1, 80) &&
+             isStringInRange(data.name, 1, 120) &&
+             data.form is string &&
+             data.form in ['tablet', 'capsule', 'syrup', 'drops', 'other'] &&
+             data.doseAmount is number && data.doseAmount > 0 && data.doseAmount <= 500 &&
+             isStringInRange(data.doseUnit, 1, 40) &&
+             isNumberInRange(data.pillsPerStrip, 1, 200) &&
+             isNumberInRange(data.remainingInStrip, 0, 200) &&
+             isNumberInRange(data.reserveStrips, 0, 100) &&
+             isNumberInRange(data.lowStockThreshold, 0, 100) &&
+             isValidScheduleTimes(data.scheduleTimes) &&
+             isStringInRange(data.notes, 0, 300) &&
+             data.active is bool &&
+             isStringInRange(data.createdAt, 10, 40) &&
+             isStringInRange(data.updatedAt, 10, 40);
+    }
+
+    function isValidDoseLog(data) {
+      return data.keys().hasOnly([
+               'id', 'type', 'dateKey', 'takenAt', 'givenById', 'givenByName',
+               'amount', 'unit', 'createdAt',
+               'slotId', 'slotLabel', 'medicationId', 'medicationName',
+               'remainingAfter', 'remainingMlAfter', 'injectionSite',
+               'bloodGlucose', 'notes', 'wasDoubleDoseOverride'
+             ]) &&
+             data.keys().hasAll([
+               'id', 'type', 'dateKey', 'takenAt', 'givenById', 'givenByName',
+               'amount', 'unit', 'createdAt'
+             ]) &&
+             isStringInRange(data.id, 1, 80) &&
+             data.type is string &&
+             data.type in ['insulin', 'medication', 'glucose', 'pen_change'] &&
+             isValidDateKey(data.dateKey) &&
+             isStringInRange(data.takenAt, 10, 40) &&
+             isStringInRange(data.givenById, 1, 60) &&
+             isStringInRange(data.givenByName, 1, 80) &&
+             isNumberInRange(data.amount, 0, 1000) &&
+             isStringInRange(data.unit, 1, 40) &&
+             isStringInRange(data.createdAt, 10, 40) &&
+             isOptionalString(data, 'slotId', 80) &&
+             isOptionalString(data, 'slotLabel', 80) &&
+             isOptionalString(data, 'medicationId', 80) &&
+             isOptionalString(data, 'medicationName', 120) &&
+             isOptionalNumberInRange(data, 'remainingAfter', 0, 1000) &&
+             isOptionalNumberInRange(data, 'remainingMlAfter', 0, 20) &&
+             (!('injectionSite' in data) || (
+               data.injectionSite is string &&
+               data.injectionSite in [
+                 'abdomen_right', 'abdomen_left',
+                 'arm_right', 'arm_left',
+                 'thigh_right', 'thigh_left'
+               ]
+             )) &&
+             isOptionalNumberInRange(data, 'bloodGlucose', 20, 700) &&
+             isOptionalString(data, 'notes', 400) &&
+             (!('wasDoubleDoseOverride' in data) || data.wasDoubleDoseOverride is bool);
+    }
+
+    // ===============================================================
+    // Default Deny All Root Collections
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Family Namespace Rules
+    // ===============================================================
+
+    match /families/{familyKey} {
+      // Explicitly prevent enumerating family keys or reading/writing the root doc
+      allow get, list, create, update, delete: if false;
+
+      // 1. Singleton family configuration: /families/{familyKey}/meta/config
+      match /meta/{docId} {
+        allow read: if docId == 'config' &&
+                       isValidFamilyKey(familyKey);
+        allow create: if docId == 'config' &&
+                         isValidFamilyKey(familyKey) &&
+                         isValidFamilyConfig(request.resource.data);
+        allow update: if docId == 'config' &&
+                         isValidFamilyKey(familyKey) &&
+                         isValidFamilyConfig(request.resource.data);
+        allow delete: if false;
+      }
+
+      // 2. Oral medications: /families/{familyKey}/medications/{medId}
+      match /medications/{medId} {
+        allow read: if isValidFamilyKey(familyKey);
+        allow create: if isValidFamilyKey(familyKey) &&
+                         isStringInRange(medId, 1, 80) &&
+                         isValidMedication(request.resource.data);
+        allow update: if isValidFamilyKey(familyKey) &&
+                         isStringInRange(medId, 1, 80) &&
+                         isValidMedication(request.resource.data) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']);
+        allow delete: if isValidFamilyKey(familyKey);
+      }
+
+      // 3. Immutable audit dose & glucose logs: /families/{familyKey}/logs/{logId}
+      match /logs/{logId} {
+        allow read: if isValidFamilyKey(familyKey);
+        allow create: if isValidFamilyKey(familyKey) &&
+                         isStringInRange(logId, 1, 80) &&
+                         isValidDoseLog(request.resource.data);
+        allow update: if false;
+        allow delete: if isValidFamilyKey(familyKey);
+      }
+    }
+  }
+}
